@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="CatatKu" />
   <meta name="theme-color" content="#F9FAFB" />
@@ -93,35 +94,99 @@
       animation: fadeSlideUp 0.22s ease-out forwards;
     }
 
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+    }
+
     #bottom-nav {
       padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
     }
 
     #ios-status-guard {
-      height: env(safe-area-inset-top, 0px);
-      background-color: rgba(249, 250, 251, 0.92);
-      -webkit-backdrop-filter: blur(10px);
-      backdrop-filter: blur(10px);
+      height: var(--safe-top);
+      background-color: rgba(249, 250, 251, 0.96);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+    }
+
+    /* Fallback otomatis khusus Web App iOS (mengatasi env(safe-area-inset-top) = 0px) */
+    @supports (-webkit-touch-callout: none) {
+      @media (display-mode: standalone) and (max-width: 1023px) and (min-height: 740px) {
+        :root {
+          --safe-top: max(env(safe-area-inset-top, 0px), 62px);
+        }
+      }
+      @media (display-mode: fullscreen) and (max-width: 1023px) and (min-height: 740px) {
+        :root {
+          --safe-top: max(env(safe-area-inset-top, 0px), 62px);
+        }
+      }
     }
 
     @media (max-width: 1023px) {
+      html.ios-standalone {
+        --safe-top: max(env(safe-area-inset-top, 0px), 24px);
+      }
+      html.ios-notch-standalone {
+        --safe-top: max(env(safe-area-inset-top, 0px), 62px);
+      }
+      html[data-top-offset="0"] {
+        --safe-top: 0px;
+      }
+      html[data-top-offset="48"] {
+        --safe-top: 48px;
+      }
+      html[data-top-offset="62"] {
+        --safe-top: 62px;
+      }
+      html[data-top-offset="78"] {
+        --safe-top: 78px;
+      }
+
       body {
         background-color: #F9FAFB;
       }
       #app-shell {
-        padding-top: env(safe-area-inset-top, 0px);
+        padding-top: var(--safe-top);
       }
       #splash-top-bar {
-        padding-top: max(2.75rem, calc(env(safe-area-inset-top, 0px) + 1rem));
+        padding-top: max(2.75rem, calc(var(--safe-top) + 1rem));
       }
       #modal-sheet {
+        max-height: calc(100dvh - var(--safe-top) - 16px);
         padding-bottom: max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem));
       }
       #toast {
-        top: max(1.25rem, calc(env(safe-area-inset-top, 0px) + 0.75rem));
+        top: max(1.25rem, calc(var(--safe-top) + 0.75rem));
       }
     }
   </style>
+
+  <!-- Deteksi awal Web App iOS sebelum render agar tampilan tidak loncat -->
+  <script>
+    (function () {
+      try {
+        var ua = navigator.userAgent || '';
+        var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        var isStandalone = window.navigator.standalone === true ||
+          (window.matchMedia && (
+            window.matchMedia('(display-mode: standalone)').matches ||
+            window.matchMedia('(display-mode: fullscreen)').matches
+          ));
+        var maxDim = Math.max(window.screen.width || 0, window.screen.height || 0);
+        if (isIOS && isStandalone) {
+          document.documentElement.classList.add('ios-standalone');
+          if (/iPhone/i.test(ua) && maxDim >= 812) {
+            document.documentElement.classList.add('ios-notch-standalone');
+          }
+        }
+        var savedOffset = localStorage.getItem('catatku_ios_top_offset_v1');
+        if (savedOffset && savedOffset !== 'auto') {
+          document.documentElement.setAttribute('data-top-offset', savedOffset);
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body class="antialiased selection:bg-[#111827] selection:text-white lg:bg-[#F9FAFB]">
 
@@ -2076,6 +2141,7 @@
         { label: 'Edit Nama & Profil', icon: 'user-pen', sub: state.user.name, action: 'openEditProfileModal()' },
         { label: 'Ekspor Data ke CSV (Excel)', icon: 'download', sub: `${state.transactions.length} transaksi`, action: 'exportTransactionsCSV()' },
         { label: 'Salin Ringkasan Bulan Ini', icon: 'copy', sub: 'Format teks rapi', action: 'copyMonthlySummary()' },
+        { label: 'Jarak Atas Layar (iPhone)', icon: 'smartphone', sub: getTopOffsetLabel(), action: 'openTopOffsetModal()' },
         { label: 'Lihat Splash Screen', icon: 'sparkles', sub: 'Tampilan pembuka', action: 'showSplashPreview()' }
       ];
 
@@ -2149,6 +2215,7 @@
                 <i data-lucide="chevron-right" class="w-4 h-4 text-rose-400"></i>
               </button>
             </div>
+            <p class="text-center text-[11px] text-[#9CA3AF] pt-1">CatatKu v2.2</p>
           </div>
         </div>
       `;
@@ -2755,6 +2822,106 @@
       forceCloseModal();
       renderCurrentScreen(false);
       showToast('Data contoh berhasil dimuat ulang', '✓');
+    }
+
+    // =========================================================================
+    // 13B. PENGATURAN JARAK ATAS LAYAR (KHUSUS WEB APP IPHONE)
+    // =========================================================================
+    const TOP_OFFSET_KEY = 'catatku_ios_top_offset_v1';
+
+    function getSavedTopOffset() {
+      try {
+        const val = localStorage.getItem(TOP_OFFSET_KEY);
+        if (val && ['auto', '0', '48', '62', '78'].includes(val)) return val;
+      } catch (err) {}
+      return 'auto';
+    }
+
+    function getTopOffsetLabel() {
+      const v = getSavedTopOffset();
+      switch (v) {
+        case '0': return 'Mati (0px)';
+        case '48': return 'Ringkas (48px)';
+        case '62': return 'Standar (62px)';
+        case '78': return 'Tinggi (78px)';
+        default: return 'Otomatis (62px di iPhone)';
+      }
+    }
+
+    function setTopOffsetPreference(val) {
+      const allowed = ['auto', '0', '48', '62', '78'];
+      const next = allowed.includes(val) ? val : 'auto';
+      try {
+        if (next === 'auto') localStorage.removeItem(TOP_OFFSET_KEY);
+        else localStorage.setItem(TOP_OFFSET_KEY, next);
+      } catch (err) {}
+
+      if (next === 'auto') document.documentElement.removeAttribute('data-top-offset');
+      else document.documentElement.setAttribute('data-top-offset', next);
+
+      renderCurrentScreen(false);
+      openTopOffsetModal();
+      showToast('Jarak atas layar diperbarui', '✓');
+    }
+
+    function measureComputedSafeTop() {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;top:0;left:0;height:env(safe-area-inset-top, 0px);visibility:hidden;pointer-events:none;';
+      document.body.appendChild(probe);
+      const rawSafe = Math.round(probe.getBoundingClientRect().height || 0);
+      document.body.removeChild(probe);
+      const shell = document.getElementById('app-shell');
+      const applied = shell ? getComputedStyle(shell).paddingTop : '0px';
+      const isStandalone = window.navigator.standalone === true ||
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+      return { rawSafe, applied, isStandalone };
+    }
+
+    function openTopOffsetModal() {
+      const current = getSavedTopOffset();
+      const diag = measureComputedSafeTop();
+      const options = [
+        { id: 'auto', title: 'Otomatis (Disarankan)', desc: '62px di Web App iPhone, 0px di Safari biasa' },
+        { id: '48', title: 'Ringkas (48px)', desc: 'Cocok untuk iPhone layar poni kecil' },
+        { id: '62', title: 'Standar (62px)', desc: 'Cocok untuk Dynamic Island' },
+        { id: '78', title: 'Tinggi (78px)', desc: 'Kalau jam/baterai masih terlalu dekat' },
+        { id: '0', title: 'Mati (0px)', desc: 'Tanpa jarak tambahan di atas' }
+      ];
+
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-extrabold text-base text-[#111827]">Jarak Atas Layar (iPhone)</h3>
+            <button onclick="forceCloseModal()" class="w-8 h-8 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#111827]">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <p class="text-xs text-[#6B7280] leading-relaxed">
+            Kalau bagian atas CatatKu masih terlalu dekat atau tertutup jam/baterai saat dibuka dari layar utama iPhone, pilih jarak di bawah ini.
+          </p>
+
+          <div class="space-y-2">
+            ${options.map(opt => {
+              const active = current === opt.id;
+              return `
+                <button type="button" onclick="setTopOffsetPreference('${opt.id}')" class="w-full px-3.5 py-3 rounded-2xl border-2 text-left flex items-center justify-between gap-2 transition ${active ? 'border-[#111827] bg-[#F3F4F6]' : 'border-[#E5E7EB] bg-white hover:border-gray-300'}">
+                  <div>
+                    <span class="text-xs font-bold text-[#111827] block">${opt.title}</span>
+                    <span class="text-[10px] text-[#6B7280] block">${opt.desc}</span>
+                  </div>
+                  <span class="w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold ${active ? 'bg-[#111827] text-white' : 'border border-[#D1D5DB] text-transparent'}">✓</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="bg-[#F9FAFB] border border-[#E5E7EB] rounded-2xl p-3 text-[11px] text-[#6B7280] space-y-0.5">
+            <p>Versi: <strong class="text-[#111827]">CatatKu v2.2</strong> • Mode: <strong class="text-[#111827]">${diag.isStandalone ? 'Web App' : 'Browser'}</strong></p>
+            <p>Safe-area iOS terbaca: <strong class="text-[#111827]">${diag.rawSafe}px</strong> • Jarak terpakai: <strong class="text-[#111827]">${diag.applied}</strong></p>
+          </div>
+        </div>
+      `);
     }
 
     // =========================================================================
