@@ -2,10 +2,14 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CatatKu" />
+  <meta name="theme-color" content="#111827" />
   <title>CatatKu — Catat Pengeluaran & Pemasukan</title>
 
-  <!-- Google Fonts: Plus Jakarta Sans & Inter (selaras dengan style PeluangKu) -->
+  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
@@ -15,6 +19,9 @@
 
   <!-- Lucide Icons via CDN -->
   <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Supabase JS Client v2 via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Konfigurasi Tema Tailwind Monokrom Editorial -->
   <script>
@@ -61,7 +68,6 @@
       padding: 0;
     }
 
-    /* Sembunyikan scrollbar untuk baris filter horizontal */
     .no-scrollbar::-webkit-scrollbar {
       display: none;
     }
@@ -70,7 +76,6 @@
       scrollbar-width: none;
     }
 
-    /* Animasi loading bar pada Splash Screen */
     @keyframes loadProgress {
       0% { width: 10%; }
       55% { width: 72%; }
@@ -80,13 +85,16 @@
       animation: loadProgress 1.25s ease-in-out forwards;
     }
 
-    /* Animasi transisi perpindahan layar yang halus */
     @keyframes fadeSlideUp {
       from { opacity: 0; transform: translateY(8px); }
       to { opacity: 1; transform: translateY(0); }
     }
     .screen-enter {
       animation: fadeSlideUp 0.22s ease-out forwards;
+    }
+
+    #bottom-nav {
+      padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
     }
   </style>
 </head>
@@ -95,10 +103,9 @@
   <!-- ==================== SHELL APLIKASI RESPONSIF ==================== -->
   <div id="app-shell" class="max-w-[430px] lg:max-w-none w-full min-h-screen mx-auto bg-[#F9FAFB] shadow-2xl lg:shadow-none relative overflow-x-hidden flex flex-col border-x border-[#E5E7EB]/60 lg:border-0">
 
-    <!-- ==================== DESKTOP STICKY TOP NAVBAR (KHUSUS LAPTOP/PC) ==================== -->
+    <!-- ==================== DESKTOP STICKY TOP NAVBAR ==================== -->
     <header id="desktop-nav" class="hidden lg:block sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB]">
       <div class="max-w-6xl mx-auto px-8 h-[72px] flex items-center justify-between gap-6">
-        <!-- Brand Logo -->
         <button onclick="navigate('home')" class="flex items-center gap-3 text-left group shrink-0">
           <div class="w-10 h-10 rounded-2xl bg-[#111827] text-white flex items-center justify-center shadow-sm group-hover:bg-[#374151] transition">
             <i data-lucide="wallet" class="w-5 h-5 stroke-[2.2]"></i>
@@ -109,7 +116,6 @@
           </div>
         </button>
 
-        <!-- Menu Navigasi Utama -->
         <nav class="flex items-center gap-1.5 bg-[#F3F4F6] p-1.5 rounded-2xl border border-[#E5E7EB]/80">
           <button onclick="navigate('home')" data-desktop-nav="home" class="desktop-nav-item inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition bg-[#111827] text-white shadow-sm">
             <i data-lucide="home" class="w-4 h-4"></i>
@@ -132,8 +138,12 @@
           </button>
         </nav>
 
-        <!-- Tombol Aksi Kanan: Catat Baru & Profil -->
-        <div class="flex items-center gap-3 shrink-0">
+        <div class="flex items-center gap-2.5 shrink-0">
+          <button id="desktop-cloud-btn" onclick="openCloudModal()" title="Status Sinkronisasi Cloud" class="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-[#F9FAFB] border border-[#E5E7EB] hover:border-[#111827] text-xs font-bold text-[#111827] transition">
+            <span id="desktop-cloud-dot" class="w-2 h-2 rounded-full bg-gray-400"></span>
+            <span id="desktop-cloud-label">Mode Lokal</span>
+          </button>
+
           <button onclick="openTransactionModal('expense')" class="inline-flex items-center gap-2 bg-[#111827] hover:bg-[#374151] text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-sm active:scale-95 transition">
             <i data-lucide="plus" class="w-4 h-4 stroke-[2.5]"></i>
             <span>Catat Transaksi</span>
@@ -150,22 +160,19 @@
       </div>
     </header>
 
-    <!-- ==================== SPLASH SCREEN (GAYA PELUANGKU) ==================== -->
+    <!-- ==================== SPLASH SCREEN ==================== -->
     <div id="splash-screen" class="fixed inset-0 z-50 max-w-[430px] lg:max-w-none mx-auto bg-gradient-to-br from-[#1F2937] via-[#111827] to-[#090D16] flex flex-col justify-between items-center text-white overflow-hidden transition-opacity duration-500">
-      <!-- Dekorasi Grid Halus Desktop -->
       <div class="hidden lg:block absolute inset-0 pointer-events-none opacity-[0.07]" style="background-image: linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px); background-size: 48px 48px;"></div>
       <div class="hidden lg:block absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[620px] h-[620px] rounded-full bg-white/[0.06] blur-3xl pointer-events-none"></div>
       <div class="lg:hidden absolute -top-12 -left-12 w-52 h-52 rounded-full bg-white/5 blur-2xl pointer-events-none"></div>
       <div class="lg:hidden absolute top-1/3 -right-14 w-56 h-56 rounded-full bg-gray-400/10 blur-3xl pointer-events-none"></div>
 
-      <!-- Tombol Lewati -->
       <div class="pt-11 lg:pt-8 px-6 lg:px-10 w-full flex justify-end z-10 shrink-0">
         <button onclick="dismissSplash()" class="text-xs lg:text-sm font-semibold bg-white/10 hover:bg-white/20 backdrop-blur-sm border border-white/15 px-3.5 lg:px-5 py-1.5 lg:py-2 rounded-full transition cursor-pointer">
           Lewati →
         </button>
       </div>
 
-      <!-- Konten Tengah Splash -->
       <div class="flex flex-col items-center text-center px-8 lg:px-6 -mt-4 lg:mt-0 my-auto z-10 w-full max-w-2xl">
         <div class="relative mb-5 lg:mb-7">
           <div class="hidden lg:block absolute -inset-3 rounded-[32px] border border-white/10"></div>
@@ -179,7 +186,6 @@
           Pencatatan Pengeluaran & Pemasukan yang Simpel, Rapi & Cepat
         </p>
 
-        <!-- Loading Bar -->
         <div class="w-44 lg:w-80 h-1.5 bg-white/15 rounded-full overflow-hidden mt-7 lg:mt-9">
           <div id="splash-bar" class="h-full bg-white rounded-full animate-loading-bar"></div>
         </div>
@@ -187,7 +193,6 @@
           Menyiapkan catatan keuanganmu...
         </span>
 
-        <!-- 3 Kartu Fitur Khusus Laptop -->
         <div class="hidden lg:grid grid-cols-3 gap-3.5 w-full mt-12">
           <div class="bg-white/[0.04] border border-white/10 rounded-2xl p-4 flex items-center gap-3 text-left backdrop-blur-sm">
             <div class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
@@ -211,34 +216,30 @@
 
           <div class="bg-white/[0.04] border border-white/10 rounded-2xl p-4 flex items-center gap-3 text-left backdrop-blur-sm">
             <div class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
-              <i data-lucide="shield-check" class="w-4 h-4 text-white"></i>
+              <i data-lucide="cloud" class="w-4 h-4 text-white"></i>
             </div>
             <div>
-              <p class="text-xs font-bold text-white">Tersimpan Aman</p>
-              <p class="text-[11px] text-white/50">Ekspor CSV kapan saja</p>
+              <p class="text-xs font-bold text-white">Database Cloud</p>
+              <p class="text-[11px] text-white/50">Sinkron di iPhone & PC</p>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Ilustrasi SVG Bawah (Khusus Mobile) -->
       <div class="lg:hidden w-full relative mt-4">
         <div class="absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-[#090D16] to-transparent z-10 pointer-events-none"></div>
         <div id="splash-illustration" class="w-full h-52 rounded-t-[36px] overflow-hidden bg-[#111827] border-t border-white/15 shadow-2xl"></div>
       </div>
 
-      <!-- Footer Minimalis Desktop -->
       <div class="hidden lg:flex w-full px-10 pb-7 justify-center text-[11px] text-white/35 z-10 shrink-0">
         <span>CatatKu • Pengelola Keuangan Harian</span>
       </div>
     </div>
 
     <!-- ==================== VIEWPORT DINAMIS UTAMA ==================== -->
-    <main id="main-content" class="flex-1 pb-28 lg:pb-12">
-      <!-- Konten halaman dirender di sini melalui JavaScript -->
-    </main>
+    <main id="main-content" class="flex-1 pb-32 lg:pb-12"></main>
 
-    <!-- ==================== DESKTOP FOOTER (KHUSUS LAPTOP) ==================== -->
+    <!-- ==================== DESKTOP FOOTER ==================== -->
     <footer class="hidden lg:block border-t border-[#E5E7EB] bg-white mt-auto">
       <div class="max-w-6xl mx-auto px-8 py-5 flex items-center justify-between text-xs text-[#6B7280]">
         <div class="flex items-center gap-2.5">
@@ -249,6 +250,7 @@
           <span>• Website Perhitungan Pengeluaran & Pemasukan Harian</span>
         </div>
         <div class="flex items-center gap-4">
+          <button onclick="openCloudModal()" class="font-semibold text-[#111827] hover:underline">Cloud Sync</button>
           <button onclick="exportTransactionsCSV()" class="font-semibold text-[#111827] hover:underline">Unduh CSV</button>
           <button onclick="copyMonthlySummary()" class="font-semibold text-[#111827] hover:underline">Salin Ringkasan</button>
         </div>
@@ -256,23 +258,20 @@
     </footer>
 
     <!-- ==================== NAVIGASI BAWAH PERSISTEN (KHUSUS HP) ==================== -->
-    <nav id="bottom-nav" class="lg:hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white/95 backdrop-blur-md border-t border-[#E5E7EB] shadow-nav z-30 px-2 pt-2 pb-3 transition-all duration-300">
+    <nav id="bottom-nav" class="lg:hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white/95 backdrop-blur-md border-t border-[#E5E7EB] shadow-nav z-30 px-2 pt-2 transition-all duration-300">
       <div class="grid grid-cols-5 items-end relative">
-        <!-- 1. Beranda -->
         <button onclick="navigate('home')" data-nav="home" class="nav-item flex flex-col items-center justify-center gap-1 py-1 text-[#111827] transition">
           <i data-lucide="home" class="w-5 h-5 stroke-[2.3]"></i>
           <span class="text-[11px] font-semibold">Beranda</span>
           <span class="nav-indicator w-6 h-0.5 bg-[#111827] rounded-full"></span>
         </button>
 
-        <!-- 2. Riwayat -->
         <button onclick="navigate('history')" data-nav="history" class="nav-item flex flex-col items-center justify-center gap-1 py-1 text-[#9CA3AF] hover:text-[#111827] transition">
           <i data-lucide="receipt-text" class="w-5 h-5 stroke-[2]"></i>
           <span class="text-[11px] font-medium">Riwayat</span>
           <span class="nav-indicator w-6 h-0.5 bg-transparent rounded-full"></span>
         </button>
 
-        <!-- 3. Tombol Tengah Melayang: Catat Transaksi (+) -->
         <div class="flex flex-col items-center justify-center -mt-7">
           <button onclick="openTransactionModal('expense')" aria-label="Catat Transaksi Baru" class="relative w-14 h-14 rounded-full bg-gradient-to-tr from-[#090D16] via-[#111827] to-[#374151] text-white flex items-center justify-center shadow-soft ring-4 ring-white active:scale-95 transition">
             <i data-lucide="plus" class="w-7 h-7 stroke-[2.5]"></i>
@@ -280,14 +279,12 @@
           <span class="text-[10px] font-semibold text-[#6B7280] mt-1">Catat</span>
         </div>
 
-        <!-- 4. Statistik -->
         <button onclick="navigate('stats')" data-nav="stats" class="nav-item flex flex-col items-center justify-center gap-1 py-1 text-[#9CA3AF] hover:text-[#111827] transition">
           <i data-lucide="pie-chart" class="w-5 h-5 stroke-[2]"></i>
           <span class="text-[11px] font-medium">Statistik</span>
           <span class="nav-indicator w-6 h-0.5 bg-transparent rounded-full"></span>
         </button>
 
-        <!-- 5. Pengaturan -->
         <button onclick="navigate('settings')" data-nav="settings" class="nav-item flex flex-col items-center justify-center gap-1 py-1 text-[#9CA3AF] hover:text-[#111827] transition">
           <i data-lucide="user" class="w-5 h-5 stroke-[2]"></i>
           <span class="text-[11px] font-medium">Akun</span>
@@ -296,14 +293,12 @@
       </div>
     </nav>
 
-    <!-- ==================== MODAL GLOBAL (HP: BOTTOM SHEET | LAPTOP: CENTER MODAL) ==================== -->
+    <!-- ==================== MODAL GLOBAL ==================== -->
     <div id="modal-overlay" onclick="closeModal(event)" class="fixed inset-0 z-50 max-w-[430px] lg:max-w-none mx-auto bg-black/45 backdrop-blur-[2px] hidden items-end lg:items-center justify-center lg:p-6 transition-opacity">
-      <div id="modal-sheet" onclick="event.stopPropagation()" class="w-full lg:max-w-lg bg-white rounded-t-3xl lg:rounded-3xl p-5 lg:p-6 shadow-2xl border-t lg:border border-[#E5E7EB] transform transition-transform duration-300 max-h-[90vh] overflow-y-auto">
-        <!-- Konten modal dirender dinamis di sini -->
-      </div>
+      <div id="modal-sheet" onclick="event.stopPropagation()" class="w-full lg:max-w-lg bg-white rounded-t-3xl lg:rounded-3xl p-5 lg:p-6 shadow-2xl border-t lg:border border-[#E5E7EB] transform transition-transform duration-300 max-h-[90vh] overflow-y-auto"></div>
     </div>
 
-    <!-- ==================== NOTIFIKASI TOAST MELAYANG ==================== -->
+    <!-- ==================== NOTIFIKASI TOAST ==================== -->
     <div id="toast" class="fixed top-5 lg:top-20 left-1/2 -translate-x-1/2 z-[60] max-w-[380px] w-[90%] pointer-events-none opacity-0 -translate-y-3 transition-all duration-300">
       <div class="bg-[#0F172A]/95 text-white px-4 py-3 rounded-2xl shadow-xl border border-white/10 flex items-center gap-3 backdrop-blur-md">
         <span id="toast-icon-wrap" class="w-6 h-6 rounded-full bg-white text-[#111827] flex items-center justify-center shrink-0 text-xs font-extrabold">✓</span>
@@ -316,7 +311,394 @@
   <!-- ==================== SCRIPT UTAMA APLIKASI CATATKU ==================== -->
   <script>
     // =========================================================================
-    // 1. ASET SVG INLINE MONOKROM (ZERO BROKEN IMAGES)
+    // 0. KONFIGURASI SUPABASE (WAJIB ISI 2 BARIS INI DARI PROJECT SUPABASE KAMU)
+    // =========================================================================
+    const SUPABASE_CONFIG = {
+      url: 'PASTE_SUPABASE_URL_DI_SINI',
+      anonKey: 'PASTE_SUPABASE_ANON_KEY_DI_SINI'
+    };
+
+    let sbClient = null;
+    const cloud = {
+      user: null,
+      status: 'unconfigured', // 'unconfigured' | 'logged_out' | 'syncing' | 'synced' | 'error'
+      lastSync: null,
+      lastError: '',
+      authMode: 'login',
+      authBusy: false,
+      emailDraft: ''
+    };
+
+    function isSupabaseConfigured() {
+      return Boolean(
+        SUPABASE_CONFIG.url &&
+        SUPABASE_CONFIG.url.startsWith('https://') &&
+        !SUPABASE_CONFIG.url.includes('PASTE_') &&
+        SUPABASE_CONFIG.anonKey &&
+        !SUPABASE_CONFIG.anonKey.includes('PASTE_')
+      );
+    }
+
+    function canSyncToCloud() {
+      return Boolean(sbClient && cloud.user);
+    }
+
+    function getCloudStatusMeta() {
+      switch (cloud.status) {
+        case 'synced':
+          return {
+            label: 'Cloud Aktif',
+            dot: 'bg-emerald-500',
+            short: cloud.user ? cloud.user.email : 'Tersinkron ke database'
+          };
+        case 'syncing':
+          return {
+            label: 'Menyinkron...',
+            dot: 'bg-sky-400 animate-pulse',
+            short: 'Sedang menyinkronkan data...'
+          };
+        case 'error':
+          return {
+            label: 'Gagal Sinkron',
+            dot: 'bg-rose-500',
+            short: cloud.lastError || 'Cek koneksi internet & coba lagi'
+          };
+        case 'logged_out':
+          return {
+            label: 'Belum Login',
+            dot: 'bg-amber-400',
+            short: 'Ketuk untuk masuk & aktifkan sinkronisasi'
+          };
+        default:
+          return {
+            label: 'Mode Lokal',
+            dot: 'bg-gray-400',
+            short: 'Supabase belum diatur di SUPABASE_CONFIG'
+          };
+      }
+    }
+
+    function updateCloudIndicators() {
+      const meta = getCloudStatusMeta();
+      const deskDot = document.getElementById('desktop-cloud-dot');
+      const deskLabel = document.getElementById('desktop-cloud-label');
+      const mobDot = document.getElementById('mobile-cloud-dot');
+      if (deskDot) deskDot.className = `w-2 h-2 rounded-full ${meta.dot}`;
+      if (deskLabel) deskLabel.textContent = meta.label;
+      if (mobDot) mobDot.className = `w-2 h-2 rounded-full absolute top-1.5 right-1.5 ring-2 ring-white ${meta.dot}`;
+    }
+
+    function formatLastSync() {
+      if (!cloud.lastSync) return 'Belum pernah';
+      return cloud.lastSync.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    async function initSupabase() {
+      if (!isSupabaseConfigured()) {
+        cloud.status = 'unconfigured';
+        updateCloudIndicators();
+        return;
+      }
+
+      if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+        cloud.status = 'error';
+        cloud.lastError = 'Library Supabase gagal dimuat (cek internet)';
+        updateCloudIndicators();
+        return;
+      }
+
+      try {
+        sbClient = window.supabase.createClient(SUPABASE_CONFIG.url.trim(), SUPABASE_CONFIG.anonKey.trim());
+
+        const { data: { session }, error } = await sbClient.auth.getSession();
+        if (error) throw error;
+
+        if (session && session.user) {
+          cloud.user = session.user;
+          await syncFromCloud(false);
+        } else {
+          cloud.user = null;
+          cloud.status = 'logged_out';
+          updateCloudIndicators();
+        }
+
+        sbClient.auth.onAuthStateChange((event, newSession) => {
+          if (event === 'SIGNED_OUT') {
+            cloud.user = null;
+            cloud.status = 'logged_out';
+            cloud.lastSync = null;
+            updateCloudIndicators();
+            if (ui.currentScreen === 'settings' || ui.currentScreen === 'home') {
+              renderCurrentScreen(false);
+            }
+          } else if (event === 'SIGNED_IN' && newSession && newSession.user) {
+            const switched = !cloud.user || cloud.user.id !== newSession.user.id;
+            cloud.user = newSession.user;
+            if (switched) {
+              setTimeout(() => { syncFromCloud(false); }, 0);
+            }
+          }
+        });
+      } catch (err) {
+        cloud.status = 'error';
+        cloud.lastError = err.message || 'Gagal menghubungkan ke Supabase';
+        updateCloudIndicators();
+      }
+    }
+
+    async function syncFromCloud(showFeedback = true) {
+      if (!canSyncToCloud()) return;
+      cloud.status = 'syncing';
+      cloud.lastError = '';
+      updateCloudIndicators();
+
+      try {
+        const uid = cloud.user.id;
+        const [profRes, txRes] = await Promise.all([
+          sbClient
+            .from('catatku_profiles')
+            .select('name, role, monthly_budget, hide_balance')
+            .eq('user_id', uid)
+            .maybeSingle(),
+          sbClient
+            .from('catatku_transactions')
+            .select('id, type, amount, category, note, date')
+            .eq('user_id', uid)
+            .order('date', { ascending: false })
+        ]);
+
+        if (profRes.error) throw profRes.error;
+        if (txRes.error) throw txRes.error;
+
+        const profileRow = profRes.data;
+        const txRows = txRes.data || [];
+
+        if (profileRow) {
+          state.user = {
+            name: profileRow.name || 'Pengguna',
+            role: profileRow.role || 'Catatan Keuangan Pribadi',
+            monthlyBudget: Math.max(0, Number(profileRow.monthly_budget) || 0)
+          };
+          state.hideBalance = Boolean(profileRow.hide_balance);
+          state.transactions = txRows.map(r => ({
+            id: r.id,
+            type: r.type === 'income' ? 'income' : 'expense',
+            amount: Number(r.amount) || 0,
+            category: r.category || 'Lainnya',
+            note: r.note || r.category || '',
+            date: r.date
+          }));
+          saveState();
+        } else if (txRows.length > 0) {
+          state.transactions = txRows.map(r => ({
+            id: r.id,
+            type: r.type === 'income' ? 'income' : 'expense',
+            amount: Number(r.amount) || 0,
+            category: r.category || 'Lainnya',
+            note: r.note || r.category || '',
+            date: r.date
+          }));
+          saveState();
+          await syncProfileToCloud(true);
+        } else {
+          // Akun cloud benar-benar baru: simpan profil & data saat ini sebagai data awal
+          await syncProfileToCloud(true);
+          if (state.transactions.length > 0) {
+            await pushAllLocalToCloud(false);
+          }
+          if (showFeedback) {
+            showToast('Akun baru tersambung! Data lokal diunggah ke cloud.', '✓');
+          }
+        }
+
+        cloud.status = 'synced';
+        cloud.lastSync = new Date();
+        cloud.lastError = '';
+        updateCloudIndicators();
+        renderCurrentScreen(false);
+        if (showFeedback && profileRow) {
+          showToast(`Sinkronisasi selesai (${state.transactions.length} transaksi)`, '✓');
+        }
+      } catch (err) {
+        cloud.status = 'error';
+        cloud.lastError = err.message || 'Gagal mengambil data dari cloud';
+        updateCloudIndicators();
+        if (showFeedback) showToast('Gagal sinkron: ' + cloud.lastError, '!');
+      }
+    }
+
+    async function syncProfileToCloud(silent = false) {
+      if (!canSyncToCloud()) return;
+      try {
+        const { error } = await sbClient.from('catatku_profiles').upsert({
+          user_id: cloud.user.id,
+          name: state.user.name || 'Pengguna',
+          role: state.user.role || 'Catatan Keuangan Pribadi',
+          monthly_budget: Math.max(0, Math.round(Number(state.user.monthlyBudget) || 0)),
+          hide_balance: Boolean(state.hideBalance),
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id' });
+        if (error) throw error;
+        cloud.status = 'synced';
+        cloud.lastSync = new Date();
+        cloud.lastError = '';
+        updateCloudIndicators();
+      } catch (err) {
+        cloud.status = 'error';
+        cloud.lastError = err.message || 'Gagal menyimpan profil ke cloud';
+        updateCloudIndicators();
+        if (!silent) showToast('Profil tersimpan lokal, tapi gagal ke cloud', '!');
+      }
+    }
+
+    async function syncTransactionToCloud(tx) {
+      if (!canSyncToCloud() || !tx) return;
+      cloud.status = 'syncing';
+      updateCloudIndicators();
+      try {
+        const { error } = await sbClient.from('catatku_transactions').upsert({
+          id: tx.id,
+          user_id: cloud.user.id,
+          type: tx.type === 'income' ? 'income' : 'expense',
+          amount: Math.max(0, Math.round(Number(tx.amount) || 0)),
+          category: tx.category || 'Lainnya',
+          note: tx.note || tx.category || '',
+          date: tx.date || getTodayISO()
+        }, { onConflict: 'user_id,id' });
+        if (error) throw error;
+        cloud.status = 'synced';
+        cloud.lastSync = new Date();
+        cloud.lastError = '';
+        updateCloudIndicators();
+      } catch (err) {
+        cloud.status = 'error';
+        cloud.lastError = err.message || 'Gagal menyimpan transaksi ke cloud';
+        updateCloudIndicators();
+        showToast('Gagal sinkron ke cloud: ' + cloud.lastError, '!');
+      }
+    }
+
+    async function deleteTransactionFromCloud(txId) {
+      if (!canSyncToCloud()) return;
+      cloud.status = 'syncing';
+      updateCloudIndicators();
+      try {
+        const { error } = await sbClient
+          .from('catatku_transactions')
+          .delete()
+          .eq('user_id', cloud.user.id)
+          .eq('id', txId);
+        if (error) throw error;
+        cloud.status = 'synced';
+        cloud.lastSync = new Date();
+        cloud.lastError = '';
+        updateCloudIndicators();
+      } catch (err) {
+        cloud.status = 'error';
+        cloud.lastError = err.message || 'Gagal menghapus transaksi di cloud';
+        updateCloudIndicators();
+        showToast('Gagal hapus di cloud: ' + cloud.lastError, '!');
+      }
+    }
+
+    async function clearAllTransactionsFromCloud() {
+      if (!canSyncToCloud()) return;
+      cloud.status = 'syncing';
+      updateCloudIndicators();
+      try {
+        const { error } = await sbClient
+          .from('catatku_transactions')
+          .delete()
+          .eq('user_id', cloud.user.id);
+        if (error) throw error;
+        cloud.status = 'synced';
+        cloud.lastSync = new Date();
+        cloud.lastError = '';
+        updateCloudIndicators();
+      } catch (err) {
+        cloud.status = 'error';
+        cloud.lastError = err.message || 'Gagal mengosongkan data cloud';
+        updateCloudIndicators();
+        showToast('Gagal kosongkan cloud: ' + cloud.lastError, '!');
+      }
+    }
+
+    async function pushAllLocalToCloud(showFeedback = true) {
+      if (!canSyncToCloud()) return;
+      cloud.status = 'syncing';
+      updateCloudIndicators();
+      try {
+        await syncProfileToCloud(true);
+        if (state.transactions.length > 0) {
+          const payload = state.transactions.map(tx => ({
+            id: tx.id,
+            user_id: cloud.user.id,
+            type: tx.type === 'income' ? 'income' : 'expense',
+            amount: Math.max(0, Math.round(Number(tx.amount) || 0)),
+            category: tx.category || 'Lainnya',
+            note: tx.note || tx.category || '',
+            date: tx.date || getTodayISO()
+          }));
+          const { error } = await sbClient
+            .from('catatku_transactions')
+            .upsert(payload, { onConflict: 'user_id,id' });
+          if (error) throw error;
+        }
+        cloud.status = 'synced';
+        cloud.lastSync = new Date();
+        cloud.lastError = '';
+        updateCloudIndicators();
+        if (showFeedback) {
+          showToast(`${state.transactions.length} transaksi diunggah ke cloud`, '✓');
+          forceCloseModal();
+        }
+      } catch (err) {
+        cloud.status = 'error';
+        cloud.lastError = err.message || 'Gagal mengunggah data lokal';
+        updateCloudIndicators();
+        if (showFeedback) showToast('Gagal unggah ke cloud: ' + cloud.lastError, '!');
+      }
+    }
+
+    async function replaceAllTransactionsInCloud(txList) {
+      if (!canSyncToCloud()) return;
+      cloud.status = 'syncing';
+      updateCloudIndicators();
+      try {
+        const { error: delErr } = await sbClient
+          .from('catatku_transactions')
+          .delete()
+          .eq('user_id', cloud.user.id);
+        if (delErr) throw delErr;
+        if (txList.length > 0) {
+          const payload = txList.map(tx => ({
+            id: tx.id,
+            user_id: cloud.user.id,
+            type: tx.type === 'income' ? 'income' : 'expense',
+            amount: Math.max(0, Math.round(Number(tx.amount) || 0)),
+            category: tx.category || 'Lainnya',
+            note: tx.note || tx.category || '',
+            date: tx.date || getTodayISO()
+          }));
+          const { error: insErr } = await sbClient
+            .from('catatku_transactions')
+            .upsert(payload, { onConflict: 'user_id,id' });
+          if (insErr) throw insErr;
+        }
+        cloud.status = 'synced';
+        cloud.lastSync = new Date();
+        cloud.lastError = '';
+        updateCloudIndicators();
+      } catch (err) {
+        cloud.status = 'error';
+        cloud.lastError = err.message || 'Gagal memperbarui data contoh di cloud';
+        updateCloudIndicators();
+        showToast('Gagal sinkron ke cloud: ' + cloud.lastError, '!');
+      }
+    }
+
+    // =========================================================================
+    // 1. ASET SVG INLINE MONOKROM
     // =========================================================================
     const SPLASH_ILLUSTRATION_SVG = `
       <svg viewBox="0 0 430 208" class="w-full h-full block" xmlns="http://www.w3.org/2000/svg">
@@ -338,13 +720,11 @@
         </defs>
         <rect width="430" height="208" fill="url(#splashBg)"/>
         <circle cx="215" cy="104" r="140" fill="url(#splashHalo)"/>
-        <!-- Garis Grid Halus -->
         <g stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="1">
           <line x1="0" y1="52" x2="430" y2="52"/>
           <line x1="0" y1="104" x2="430" y2="104"/>
           <line x1="0" y1="156" x2="430" y2="156"/>
         </g>
-        <!-- Kartu Pemasukan Melayang (Kiri) -->
         <g transform="translate(32, 108) rotate(-5)">
           <rect width="114" height="64" rx="14" fill="#1F2937" stroke="#E5E7EB" stroke-opacity="0.28"/>
           <rect x="12" y="14" width="26" height="26" rx="8" fill="#10B981" fill-opacity="0.2"/>
@@ -353,7 +733,6 @@
           <rect x="46" y="29" width="36" height="5" rx="2.5" fill="#9CA3AF"/>
           <rect x="12" y="48" width="90" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.18"/>
         </g>
-        <!-- Kartu Pengeluaran Melayang (Kanan) -->
         <g transform="translate(284, 104) rotate(5)">
           <rect width="114" height="64" rx="14" fill="#1F2937" stroke="#E5E7EB" stroke-opacity="0.28"/>
           <rect x="12" y="14" width="26" height="26" rx="8" fill="#F43F5E" fill-opacity="0.2"/>
@@ -362,7 +741,6 @@
           <rect x="46" y="29" width="38" height="5" rx="2.5" fill="#9CA3AF"/>
           <rect x="12" y="48" width="90" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.18"/>
         </g>
-        <!-- Emblem Dompet Metalik di Tengah -->
         <g transform="translate(215, 108)">
           <circle r="44" fill="#0F172A" stroke="url(#silverGrad)" stroke-width="2.5"/>
           <circle r="36" fill="none" stroke="#FFFFFF" stroke-opacity="0.15" stroke-dasharray="4 4"/>
@@ -370,7 +748,6 @@
           <rect x="4" y="-5" width="18" height="10" rx="4" fill="#111827"/>
           <circle cx="11" cy="0" r="2.2" fill="#F9FAFB"/>
         </g>
-        <!-- Aksen Bintang -->
         <g fill="#FFFFFF" opacity="0.75">
           <circle cx="148" cy="64" r="2"/>
           <circle cx="282" cy="62" r="2"/>
@@ -440,7 +817,7 @@
     const MONTHS_SHORT_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
     // =========================================================================
-    // 3. DATA CONTOH AWAL (DINAMIS MENGIKUTI BULAN SAAT INI)
+    // 3. DATA CONTOH AWAL & STORAGE LOKAL (CACHE)
     // =========================================================================
     function createDefaultTransactions() {
       const now = new Date();
@@ -448,7 +825,6 @@
       const m = now.getMonth();
       const todayDay = now.getDate();
 
-      // Helper membuat tanggal YYYY-MM-DD aman untuk bulan saat ini & bulan lalu
       const makeDate = (monthOffset, day) => {
         const d = new Date(y, m + monthOffset, 1);
         const maxDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
@@ -460,99 +836,32 @@
       };
 
       return [
-        {
-          id: 'tx_1',
-          type: 'income',
-          amount: 3500000,
-          category: 'Gaji / Uang Bulanan',
-          note: 'Uang Bulanan & Gaji Part-Time',
-          date: makeDate(0, 1)
-        },
-        {
-          id: 'tx_2',
-          type: 'expense',
-          amount: 750000,
-          category: 'Tagihan & Kost',
-          note: 'Bayar Kost & Listrik Bulanan',
-          date: makeDate(0, 2)
-        },
-        {
-          id: 'tx_3',
-          type: 'income',
-          amount: 850000,
-          category: 'Freelance / Proyek',
-          note: 'Desain Landing Page Klien',
-          date: makeDate(0, Math.max(3, todayDay - 4))
-        },
-        {
-          id: 'tx_4',
-          type: 'expense',
-          amount: 42000,
-          category: 'Makan & Minum',
-          note: 'Ayam Geprek & Es Teh Manis',
-          date: makeDate(0, Math.max(1, todayDay - 2))
-        },
-        {
-          id: 'tx_5',
-          type: 'expense',
-          amount: 55000,
-          category: 'Transportasi',
-          note: 'Isi Bensin Motor Full Tank',
-          date: makeDate(0, Math.max(1, todayDay - 1))
-        },
-        {
-          id: 'tx_6',
-          type: 'expense',
-          amount: 165000,
-          category: 'Belanja',
-          note: 'Kebutuhan Harian & Alat Tulis',
-          date: makeDate(0, Math.max(1, todayDay - 1))
-        },
-        {
-          id: 'tx_7',
-          type: 'expense',
-          amount: 32000,
-          category: 'Makan & Minum',
-          note: 'Kopi Susu & Roti Pagi',
-          date: makeDate(0, todayDay)
-        },
-        // Data bulan sebelumnya agar grafik tren 6 bulan langsung terlihat bagus
-        {
-          id: 'tx_prev_1',
-          type: 'income',
-          amount: 3200000,
-          category: 'Gaji / Uang Bulanan',
-          note: 'Pemasukan Bulanan',
-          date: makeDate(-1, 2)
-        },
-        {
-          id: 'tx_prev_2',
-          type: 'expense',
-          amount: 1950000,
-          category: 'Tagihan & Kost',
-          note: 'Kost, Makan & Kebutuhan Bulan Lalu',
-          date: makeDate(-1, 14)
-        },
-        {
-          id: 'tx_prev_3',
-          type: 'income',
-          amount: 2900000,
-          category: 'Gaji / Uang Bulanan',
-          note: 'Pemasukan Bulanan',
-          date: makeDate(-2, 3)
-        },
-        {
-          id: 'tx_prev_4',
-          type: 'expense',
-          amount: 2150000,
-          category: 'Belanja',
-          note: 'Pengeluaran Bulanan',
-          date: makeDate(-2, 18)
-        }
+        { id: 'tx_1', type: 'income', amount: 3500000, category: 'Gaji / Uang Bulanan', note: 'Uang Bulanan & Gaji Part-Time', date: makeDate(0, 1) },
+        { id: 'tx_2', type: 'expense', amount: 750000, category: 'Tagihan & Kost', note: 'Bayar Kost & Listrik Bulanan', date: makeDate(0, 2) },
+        { id: 'tx_3', type: 'income', amount: 850000, category: 'Freelance / Proyek', note: 'Desain Landing Page Klien', date: makeDate(0, Math.max(3, todayDay - 4)) },
+        { id: 'tx_4', type: 'expense', amount: 42000, category: 'Makan & Minum', note: 'Ayam Geprek & Es Teh Manis', date: makeDate(0, Math.max(1, todayDay - 2)) },
+        { id: 'tx_5', type: 'expense', amount: 55000, category: 'Transportasi', note: 'Isi Bensin Motor Full Tank', date: makeDate(0, Math.max(1, todayDay - 1)) },
+        { id: 'tx_6', type: 'expense', amount: 165000, category: 'Belanja', note: 'Kebutuhan Harian & Alat Tulis', date: makeDate(0, Math.max(1, todayDay - 1)) },
+        { id: 'tx_7', type: 'expense', amount: 32000, category: 'Makan & Minum', note: 'Kopi Susu & Roti Pagi', date: makeDate(0, todayDay) },
+        { id: 'tx_prev_1', type: 'income', amount: 3200000, category: 'Gaji / Uang Bulanan', note: 'Pemasukan Bulanan', date: makeDate(-1, 2) },
+        { id: 'tx_prev_2', type: 'expense', amount: 1950000, category: 'Tagihan & Kost', note: 'Kost, Makan & Kebutuhan Bulan Lalu', date: makeDate(-1, 14) },
+        { id: 'tx_prev_3', type: 'income', amount: 2900000, category: 'Gaji / Uang Bulanan', note: 'Pemasukan Bulanan', date: makeDate(-2, 3) },
+        { id: 'tx_prev_4', type: 'expense', amount: 2150000, category: 'Belanja', note: 'Pengeluaran Bulanan', date: makeDate(-2, 18) }
       ];
     }
 
     const STORAGE_KEY = 'catatku_finance_state_v1';
+
+    function checkStorageWritable() {
+      try {
+        const testKey = '__catatku_test__';
+        localStorage.setItem(testKey, '1');
+        localStorage.removeItem(testKey);
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
 
     function getDefaultState() {
       return {
@@ -597,16 +906,16 @@
     }
 
     // =========================================================================
-    // 4. STATE UI SEMENTARA (FILTER, BULAN AKTIF, PENCARIAN)
+    // 4. STATE UI SEMENTARA
     // =========================================================================
     const todayNow = new Date();
     const ui = {
       currentScreen: 'home',
       selectedYear: todayNow.getFullYear(),
-      selectedMonth: todayNow.getMonth(), // 0 - 11
+      selectedMonth: todayNow.getMonth(),
       homeCategory: 'Semua',
       homeSearch: '',
-      historyFilter: 'Semua', // 'Semua' | 'expense' | 'income'
+      historyFilter: 'Semua',
       historySearch: '',
       historyCategory: 'Semua',
       modalTxType: 'expense',
@@ -691,7 +1000,6 @@
       };
     }
 
-    // Filter transaksi berdasarkan bulan & tahun yang sedang dipilih
     function getMonthTransactions(year = ui.selectedYear, month = ui.selectedMonth) {
       return state.transactions
         .filter(tx => {
@@ -702,7 +1010,6 @@
         .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
     }
 
-    // Hitung ringkasan keuangan untuk bulan aktif & total keseluruhan
     function calculateSummary(year = ui.selectedYear, month = ui.selectedMonth) {
       const monthTx = getMonthTransactions(year, month);
       let monthIncome = 0;
@@ -730,7 +1037,6 @@
       };
     }
 
-    // Navigasi ganti bulan (< Nov 2026 >)
     function changeMonth(delta) {
       let m = ui.selectedMonth + delta;
       let y = ui.selectedYear;
@@ -751,6 +1057,7 @@
     function toggleHideBalance() {
       state.hideBalance = !state.hideBalance;
       saveState();
+      syncProfileToCloud(true);
       renderCurrentScreen(false);
       showToast(state.hideBalance ? 'Nominal saldo disembunyikan' : 'Nominal saldo ditampilkan', '✓');
     }
@@ -774,7 +1081,7 @@
       toastTimer = setTimeout(() => {
         toast.classList.add('opacity-0', '-translate-y-3');
         toast.classList.remove('opacity-100', 'translate-y-0');
-      }, 2400);
+      }, 2600);
     }
 
     function dismissSplash() {
@@ -806,7 +1113,6 @@
     // 7. NAVIGASI ANTAR LAYAR
     // =========================================================================
     function updateNavigationUI() {
-      // Update Desktop Profile Pill
       const desktopAvatar = document.getElementById('desktop-nav-avatar');
       const desktopName = document.getElementById('desktop-nav-name');
       const desktopRole = document.getElementById('desktop-nav-role');
@@ -814,7 +1120,6 @@
       if (desktopName) desktopName.textContent = state.user.name || 'Pengguna';
       if (desktopRole) desktopRole.textContent = state.user.role || 'Keuangan Pribadi';
 
-      // Highlight Desktop Navbar aktif
       document.querySelectorAll('.desktop-nav-item').forEach(btn => {
         const tab = btn.getAttribute('data-desktop-nav');
         if (tab === ui.currentScreen) {
@@ -826,7 +1131,6 @@
         }
       });
 
-      // Highlight Mobile Bottom Navbar aktif
       document.querySelectorAll('.nav-item').forEach(btn => {
         const tab = btn.getAttribute('data-nav');
         const indicator = btn.querySelector('.nav-indicator');
@@ -846,6 +1150,8 @@
           }
         }
       });
+
+      updateCloudIndicators();
     }
 
     function navigate(screen) {
@@ -859,23 +1165,14 @@
       if (scrollToTop) window.scrollTo({ top: 0, behavior: 'smooth' });
 
       switch (ui.currentScreen) {
-        case 'home':
-          container.innerHTML = renderHomeScreen();
-          break;
-        case 'history':
-          container.innerHTML = renderHistoryScreen();
-          break;
-        case 'stats':
-          container.innerHTML = renderStatsScreen();
-          break;
-        case 'settings':
-          container.innerHTML = renderSettingsScreen();
-          break;
-        default:
-          container.innerHTML = renderHomeScreen();
+        case 'home': container.innerHTML = renderHomeScreen(); break;
+        case 'history': container.innerHTML = renderHistoryScreen(); break;
+        case 'stats': container.innerHTML = renderStatsScreen(); break;
+        case 'settings': container.innerHTML = renderSettingsScreen(); break;
+        default: container.innerHTML = renderHomeScreen();
       }
 
-      lucide.createIcons();
+      if (window.lucide) lucide.createIcons();
       updateNavigationUI();
 
       if (focusInputId) {
@@ -889,7 +1186,7 @@
     }
 
     // =========================================================================
-    // 8. KOMPONEN PEMBANTU (ITEM TRANSAKSI & PILIHAN BULAN)
+    // 8. KOMPONEN PEMBANTU
     // =========================================================================
     function renderMonthSwitcher() {
       const label = `${MONTHS_ID[ui.selectedMonth]} ${ui.selectedYear}`;
@@ -956,11 +1253,11 @@
     // =========================================================================
     function renderHomeScreen() {
       const summary = calculateSummary();
+      const cloudMeta = getCloudStatusMeta();
       const budget = Number(state.user.monthlyBudget) || 0;
       const budgetPct = budget > 0 ? Math.min(100, Math.round((summary.monthExpense / budget) * 100)) : 0;
       const isOverBudget = budget > 0 && summary.monthExpense > budget;
 
-      // Filter transaksi bulan ini berdasarkan kategori & kata kunci di Beranda
       const q = ui.homeSearch.trim().toLowerCase();
       const filteredRecent = summary.monthTx.filter(tx => {
         const matchCat =
@@ -975,7 +1272,7 @@
 
       return `
         <div class="screen-enter px-4 pt-5 pb-6 lg:max-w-6xl lg:mx-auto lg:px-8 lg:pt-8 lg:pb-12 space-y-5 lg:space-y-7">
-          <!-- HEADER KHUSUS MOBILE (Selaras dengan PeluangKu) -->
+          <!-- HEADER KHUSUS MOBILE -->
           <header class="flex lg:hidden items-center justify-between">
             <div class="flex items-center gap-3">
               <div class="w-11 h-11 rounded-2xl bg-[#111827] text-white flex items-center justify-center shrink-0 shadow-sm">
@@ -988,6 +1285,11 @@
             </div>
 
             <div class="flex items-center gap-2">
+              <button onclick="openCloudModal()" aria-label="Sinkronisasi Cloud" class="relative w-10 h-10 rounded-full bg-white border border-[#E5E7EB] shadow-card flex items-center justify-center text-[#111827] hover:bg-gray-50 transition">
+                <i data-lucide="cloud" class="w-4 h-4 stroke-[2.2]"></i>
+                <span id="mobile-cloud-dot" class="w-2 h-2 rounded-full absolute top-1.5 right-1.5 ring-2 ring-white ${cloudMeta.dot}"></span>
+              </button>
+
               <button onclick="toggleHideBalance()" aria-label="Sembunyikan Saldo" class="w-10 h-10 rounded-full bg-white border border-[#E5E7EB] shadow-card flex items-center justify-center text-[#111827] hover:bg-gray-50 transition">
                 <i data-lucide="${state.hideBalance ? 'eye-off' : 'eye'}" class="w-4 h-4 stroke-[2.2]"></i>
               </button>
@@ -1013,14 +1315,12 @@
             </div>
           </div>
 
-          <!-- HERO CARD GELAP MONOKROM (SALDO, PEMASUKAN & PENGELUARAN) -->
+          <!-- HERO CARD GELAP MONOKROM -->
           <section class="relative rounded-3xl bg-gradient-to-br from-[#1F2937] via-[#111827] to-[#090D16] p-5 lg:p-8 text-white shadow-soft overflow-hidden">
-            <!-- Dekorasi Halo Halus -->
             <div class="absolute -top-12 right-16 w-40 h-40 lg:w-56 lg:h-56 rounded-full bg-white/[0.06] pointer-events-none"></div>
             <div class="absolute -bottom-16 -left-10 w-44 h-44 lg:w-64 lg:h-64 rounded-full bg-white/[0.04] pointer-events-none"></div>
 
             <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 lg:gap-8">
-              <!-- Sisi Kiri: Total Saldo Bersih -->
               <div class="space-y-2 lg:space-y-3">
                 <div class="inline-flex items-center gap-1.5 bg-white/15 backdrop-blur-md border border-white/15 text-white pl-1.5 pr-3 py-1 rounded-full text-[10px] lg:text-xs font-bold uppercase tracking-wide">
                   <span class="w-4 h-4 rounded-full bg-white text-[#111827] flex items-center justify-center shrink-0">
@@ -1039,7 +1339,6 @@
                   </p>
                 </div>
 
-                <!-- Tombol Aksi Cepat Catat -->
                 <div class="flex items-center gap-2.5 pt-2">
                   <button onclick="openTransactionModal('income')" class="inline-flex items-center gap-1.5 bg-white text-[#111827] hover:bg-gray-100 text-xs font-bold px-4 py-2.5 rounded-full shadow-md active:scale-95 transition">
                     <i data-lucide="arrow-down-left" class="w-3.5 h-3.5 text-emerald-600 stroke-[2.5]"></i>
@@ -1052,7 +1351,6 @@
                 </div>
               </div>
 
-              <!-- Sisi Kanan: Kartu Ringkasan Pemasukan & Pengeluaran -->
               <div class="grid grid-cols-2 gap-3 lg:w-[400px] shrink-0">
                 <div onclick="openTransactionModal('income')" class="bg-white/[0.08] hover:bg-white/[0.12] border border-white/12 rounded-2xl p-3.5 lg:p-4 backdrop-blur-sm cursor-pointer transition">
                   <div class="flex items-center justify-between">
@@ -1087,7 +1385,7 @@
             </div>
           </section>
 
-          <!-- BARIS KATEGORI CEPAT (Mobile: Scroll Horizontal | Laptop: Grid 6 Kolom) -->
+          <!-- BARIS KATEGORI CEPAT -->
           <div class="flex lg:grid lg:grid-cols-6 items-center gap-2.5 lg:gap-4 overflow-x-auto no-scrollbar py-0.5">
             ${HOME_FILTER_CATEGORIES.map(cat => {
               const active = ui.homeCategory === cat.id;
@@ -1102,7 +1400,7 @@
             }).join('')}
           </div>
 
-          <!-- BANNER BATAS ANGGARAN BULANAN (Gaya Banner Info PeluangKu) -->
+          <!-- BANNER BATAS ANGGARAN BULANAN -->
           <div onclick="openBudgetModal()" class="rounded-2xl bg-[#F3F4F6] border border-[#E5E7EB] px-4 py-3.5 lg:px-6 lg:py-5 cursor-pointer hover:border-[#111827]/40 active:scale-[0.99] transition space-y-3">
             <div class="flex items-center justify-between gap-3">
               <div class="flex items-center gap-3.5 min-w-0">
@@ -1126,7 +1424,6 @@
               </div>
             </div>
 
-            <!-- Progress Bar Anggaran -->
             <div class="w-full h-2 bg-white rounded-full overflow-hidden border border-[#E5E7EB]">
               <div class="h-full rounded-full transition-all duration-500 ${isOverBudget ? 'bg-rose-600' : 'bg-[#111827]'}" style="width: ${budgetPct}%;"></div>
             </div>
@@ -1210,7 +1507,6 @@
         return matchType && matchCat && matchQ;
       });
 
-      // Kelompokkan transaksi per tanggal
       const grouped = {};
       filtered.forEach(tx => {
         const key = tx.date || 'Lainnya';
@@ -1219,7 +1515,6 @@
       });
       const dateKeys = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
 
-      // Hitung subtotal hasil filter
       let totalIn = 0;
       let totalOut = 0;
       filtered.forEach(t => {
@@ -1235,7 +1530,6 @@
 
       return `
         <div class="screen-enter px-4 pt-5 pb-10 lg:max-w-6xl lg:mx-auto lg:px-8 lg:pt-8 space-y-4 lg:space-y-6">
-          <!-- Header & Month Switcher -->
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div class="flex items-center justify-between">
               <button onclick="navigate('home')" class="lg:hidden w-9 h-9 rounded-full bg-white border border-[#E5E7EB] shadow-card flex items-center justify-center text-[#111827]">
@@ -1255,7 +1549,6 @@
             </div>
           </div>
 
-          <!-- Search & Filter Pills -->
           <div class="flex flex-col lg:flex-row lg:items-center gap-3">
             <div class="bg-white rounded-2xl shadow-card px-3.5 py-2.5 lg:py-3 flex items-center gap-2.5 border border-[#E5E7EB] focus-within:border-[#111827] transition lg:w-80 shrink-0">
               <i data-lucide="search" class="w-4 h-4 text-[#9CA3AF]"></i>
@@ -1293,7 +1586,6 @@
             </div>
           </div>
 
-          <!-- Ringkasan Mini Hasil Filter -->
           <div class="grid grid-cols-3 gap-2.5 lg:gap-4">
             <div class="bg-white rounded-2xl p-3 lg:p-4 shadow-card border border-[#E5E7EB]">
               <p class="text-[10px] lg:text-xs text-[#6B7280] font-medium">Pemasukan</p>
@@ -1309,7 +1601,6 @@
             </div>
           </div>
 
-          <!-- Daftar Transaksi Dikelompokkan per Tanggal -->
           ${dateKeys.length === 0 ? `
             <div class="bg-white rounded-3xl p-10 text-center shadow-card border border-[#E5E7EB] space-y-2.5">
               <div class="w-14 h-14 rounded-2xl bg-[#F3F4F6] text-[#111827] flex items-center justify-center mx-auto">
@@ -1353,7 +1644,6 @@
     function renderStatsScreen() {
       const summary = calculateSummary();
 
-      // Hitung rincian pengeluaran per kategori
       const catTotals = {};
       summary.monthTx
         .filter(t => t.type === 'expense')
@@ -1370,7 +1660,6 @@
         }))
         .sort((a, b) => b.total - a.total);
 
-      // Palet Monokrom + Slate untuk Donut Chart SVG
       const sliceColors = ['#111827', '#374151', '#6B7280', '#9CA3AF', '#CBD5E1', '#E5E7EB'];
       const radius = 56;
       const circumference = 2 * Math.PI * radius;
@@ -1385,7 +1674,6 @@
         return { ...item, color, dashLength, dashOffset };
       });
 
-      // Data Tren 6 Bulan Terakhir
       const trendMonths = [];
       let maxTrendVal = 100000;
       for (let i = 5; i >= 0; i--) {
@@ -1401,7 +1689,6 @@
         });
       }
 
-      // Rata-rata pengeluaran per hari pada bulan terpilih
       const daysInMonth = new Date(ui.selectedYear, ui.selectedMonth + 1, 0).getDate();
       const isCurrent = ui.selectedYear === todayNow.getFullYear() && ui.selectedMonth === todayNow.getMonth();
       const divisorDays = isCurrent ? Math.max(1, todayNow.getDate()) : daysInMonth;
@@ -1409,7 +1696,6 @@
 
       return `
         <div class="screen-enter px-4 pt-5 pb-10 lg:max-w-6xl lg:mx-auto lg:px-8 lg:pt-8 space-y-5 lg:space-y-6">
-          <!-- Header & Pilihan Bulan -->
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div class="flex items-center justify-between">
               <button onclick="navigate('home')" class="lg:hidden w-9 h-9 rounded-full bg-white border border-[#E5E7EB] shadow-card flex items-center justify-center text-[#111827]">
@@ -1427,7 +1713,6 @@
             </div>
           </div>
 
-          <!-- 4 Metrik Kunci -->
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
             <div class="bg-white rounded-2xl p-4 shadow-card border border-[#E5E7EB]">
               <div class="flex items-center justify-between">
@@ -1474,9 +1759,7 @@
             </div>
           </div>
 
-          <!-- Grid 2 Kolom Desktop: Donut Breakdown + Tren 6 Bulan -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6">
-            <!-- Kartu 1: Rincian Pengeluaran per Kategori -->
             <div class="bg-white rounded-3xl p-5 lg:p-6 shadow-card border border-[#E5E7EB] space-y-5">
               <div class="flex items-center justify-between">
                 <div>
@@ -1493,7 +1776,6 @@
                 </div>
               ` : `
                 <div class="flex flex-col sm:flex-row items-center gap-6">
-                  <!-- Donut Chart SVG -->
                   <div class="relative w-40 h-40 shrink-0">
                     <svg viewBox="0 0 140 140" class="w-full h-full -rotate-90">
                       <circle cx="70" cy="70" r="${radius}" fill="none" stroke="#F3F4F6" stroke-width="18"></circle>
@@ -1517,7 +1799,6 @@
                     </div>
                   </div>
 
-                  <!-- Daftar Persentase Kategori -->
                   <div class="flex-1 w-full space-y-3">
                     ${donutSegments.map(seg => `
                       <div class="space-y-1">
@@ -1541,7 +1822,6 @@
               `}
             </div>
 
-            <!-- Kartu 2: Tren Arus Kas 6 Bulan -->
             <div class="bg-white rounded-3xl p-5 lg:p-6 shadow-card border border-[#E5E7EB] flex flex-col justify-between space-y-5">
               <div class="flex items-center justify-between gap-2">
                 <div>
@@ -1558,7 +1838,6 @@
                 </div>
               </div>
 
-              <!-- Bar Chart -->
               <div class="grid grid-cols-6 gap-2 sm:gap-3 items-end h-48 pt-4 border-b border-[#E5E7EB] pb-2">
                 ${trendMonths.map(tm => {
                   const inH = Math.max(4, Math.round((tm.income / maxTrendVal) * 100));
@@ -1583,7 +1862,6 @@
                 }).join('')}
               </div>
 
-              <!-- Tombol Salin Laporan -->
               <div class="flex items-center justify-between gap-3 bg-[#F9FAFB] border border-[#E5E7EB] rounded-2xl p-3.5">
                 <div class="min-w-0">
                   <p class="text-xs font-bold text-[#111827]">Bagikan Ringkasan Bulan Ini</p>
@@ -1601,12 +1879,14 @@
     }
 
     // =========================================================================
-    // 12. LAYAR 4: AKUN & PENGATURAN (SETTINGS - GAYA AKUN PELUANGKU)
+    // 12. LAYAR 4: AKUN & PENGATURAN (SETTINGS)
     // =========================================================================
     function renderSettingsScreen() {
       const summary = calculateSummary();
+      const cloudMeta = getCloudStatusMeta();
 
       const menuItems = [
+        { label: 'Database Cloud (Supabase)', icon: 'cloud', sub: cloudMeta.short, action: 'openCloudModal()' },
         { label: 'Atur Batas Anggaran Bulanan', icon: 'target', sub: formatRupiah(state.user.monthlyBudget), action: 'openBudgetModal()' },
         { label: 'Edit Nama & Profil', icon: 'user-pen', sub: state.user.name, action: 'openEditProfileModal()' },
         { label: 'Ekspor Data ke CSV (Excel)', icon: 'download', sub: `${state.transactions.length} transaksi`, action: 'exportTransactionsCSV()' },
@@ -1616,7 +1896,6 @@
 
       return `
         <div class="screen-enter pb-10 lg:max-w-4xl lg:mx-auto lg:px-8 lg:pt-8">
-          <!-- Header Gelap Profil -->
           <div class="bg-gradient-to-br from-[#1F2937] via-[#111827] to-[#090D16] pt-8 pb-16 lg:pb-14 px-5 lg:px-8 rounded-b-[32px] lg:rounded-3xl text-white relative lg:shadow-soft">
             <div class="flex items-center justify-between gap-3">
               <div class="flex items-center gap-3.5 lg:gap-5 min-w-0">
@@ -1626,7 +1905,10 @@
                 <div class="min-w-0">
                   <h1 class="font-display font-extrabold text-lg lg:text-2xl leading-tight truncate">${escapeHtml(state.user.name)}</h1>
                   <p class="text-xs lg:text-sm text-[#E5E7EB] mt-0.5 truncate">${escapeHtml(state.user.role)}</p>
-                  <p class="text-[11px] lg:text-xs text-[#9CA3AF] mt-0.5">Data tersimpan lokal di browser</p>
+                  <button onclick="openCloudModal()" class="inline-flex items-center gap-1.5 text-[11px] lg:text-xs text-[#D1D5DB] hover:text-white mt-1">
+                    <span class="w-2 h-2 rounded-full ${cloudMeta.dot}"></span>
+                    <span class="truncate">${escapeHtml(cloudMeta.label)}${cloud.user ? ` • ${escapeHtml(cloud.user.email)}` : ''}</span>
+                  </button>
                 </div>
               </div>
 
@@ -1636,7 +1918,6 @@
             </div>
           </div>
 
-          <!-- Kartu Statistik Melayang -->
           <div class="px-4 lg:px-6 -mt-9 relative z-10">
             <div class="bg-white rounded-2xl p-4 lg:p-5 shadow-card border border-[#E5E7EB] flex items-center justify-between gap-2">
               <div class="flex items-center gap-5 lg:gap-8 min-w-0">
@@ -1657,7 +1938,6 @@
             </div>
           </div>
 
-          <!-- Daftar Menu Pengaturan -->
           <div class="px-4 lg:px-0 mt-4 lg:mt-6 space-y-4">
             <div class="bg-white rounded-2xl shadow-card border border-[#E5E7EB] divide-y divide-[#F3F4F6] overflow-hidden">
               ${menuItems.map(item => `
@@ -1690,7 +1970,7 @@
     }
 
     // =========================================================================
-    // 13. KONTROL MODAL & FORM TAMBAH / EDIT TRANSAKSI
+    // 13. KONTROL MODAL & MODAL DATABASE CLOUD (SUPABASE)
     // =========================================================================
     function openModal(html) {
       const overlay = document.getElementById('modal-overlay');
@@ -1698,7 +1978,7 @@
       sheet.innerHTML = html;
       overlay.classList.remove('hidden');
       overlay.classList.add('flex');
-      lucide.createIcons();
+      if (window.lucide) lucide.createIcons();
     }
 
     function closeModal(e) {
@@ -1712,7 +1992,182 @@
       overlay.classList.remove('flex');
     }
 
-    // Buka Modal Tambah / Edit Transaksi
+    function openCloudModal() {
+      const meta = getCloudStatusMeta();
+
+      if (!isSupabaseConfigured()) {
+        openModal(`
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-display font-extrabold text-base text-[#111827]">Hubungkan Database Supabase</h3>
+              <button onclick="forceCloseModal()" class="w-8 h-8 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#111827]">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div class="bg-[#F9FAFB] border border-[#E5E7EB] rounded-2xl p-4 space-y-2 text-xs text-[#374151] leading-relaxed">
+              <p class="font-bold text-[#111827]">Konfigurasi belum diisi</p>
+              <p>Buka file <code class="bg-white border border-[#E5E7EB] px-1.5 py-0.5 rounded">index.html</code>, lalu isi <strong>Project URL</strong> dan <strong>Anon / Publishable Key</strong> di bagian <code class="bg-white border border-[#E5E7EB] px-1.5 py-0.5 rounded">SUPABASE_CONFIG</code> di awal tag <code class="bg-white border border-[#E5E7EB] px-1.5 py-0.5 rounded">&lt;script&gt;</code>.</p>
+              <p class="text-[#6B7280]">Jangan pernah memasukkan <strong>service_role / secret key</strong> ke dalam file HTML.</p>
+            </div>
+            <button onclick="forceCloseModal()" class="w-full bg-[#111827] hover:bg-[#374151] text-white font-display font-bold text-xs py-3 rounded-xl transition">
+              Mengerti
+            </button>
+          </div>
+        `);
+        return;
+      }
+
+      if (cloud.user) {
+        openModal(`
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-display font-extrabold text-base text-[#111827]">Database Cloud (Supabase)</h3>
+              <button onclick="forceCloseModal()" class="w-8 h-8 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#111827]">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <div class="bg-[#F9FAFB] border border-[#E5E7EB] rounded-2xl p-4 space-y-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full ${meta.dot}"></span>
+                <span class="text-xs font-extrabold text-[#111827]">${escapeHtml(meta.label)}</span>
+              </div>
+              <p class="text-xs text-[#374151] break-all">Akun: <strong>${escapeHtml(cloud.user.email)}</strong></p>
+              <p class="text-[11px] text-[#6B7280]">Sinkron terakhir: ${formatLastSync()} • ${state.transactions.length} transaksi</p>
+              ${cloud.lastError ? `<p class="text-[11px] text-rose-600 font-medium">${escapeHtml(cloud.lastError)}</p>` : ''}
+            </div>
+
+            <div class="space-y-2.5">
+              <button onclick="syncFromCloud(true)" class="w-full py-3 rounded-xl bg-[#111827] hover:bg-[#374151] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition">
+                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                <span>Ambil / Sinkronkan dari Cloud</span>
+              </button>
+              <button onclick="pushAllLocalToCloud(true)" class="w-full py-3 rounded-xl bg-[#F3F4F6] hover:bg-gray-200 text-[#111827] text-xs font-bold inline-flex items-center justify-center gap-2 transition">
+                <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                <span>Unggah Data Lokal ke Cloud</span>
+              </button>
+              <button onclick="handleCloudLogout()" class="w-full py-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">
+                Keluar Akun Cloud
+              </button>
+            </div>
+            <p class="text-[11px] text-[#6B7280] text-center">Saat keluar akun, data di database cloud tetap tersimpan.</p>
+          </div>
+        `);
+        return;
+      }
+
+      const isSignup = cloud.authMode === 'signup';
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-extrabold text-base text-[#111827]">Masuk ke Database Cloud</h3>
+            <button onclick="forceCloseModal()" class="w-8 h-8 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#111827]">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <p class="text-xs text-[#6B7280] leading-relaxed">
+            Supaya data keuanganmu tetap aman meski data browser di iPhone terhapus, masuk atau buat akun cloud pribadi.
+          </p>
+
+          <div class="grid grid-cols-2 gap-1.5 bg-[#F3F4F6] p-1 rounded-2xl border border-[#E5E7EB]">
+            <button type="button" onclick="switchCloudAuthMode('login')" class="py-2 rounded-xl text-xs font-bold transition ${!isSignup ? 'bg-[#111827] text-white shadow-sm' : 'text-[#6B7280] hover:text-[#111827]'}">
+              Masuk
+            </button>
+            <button type="button" onclick="switchCloudAuthMode('signup')" class="py-2 rounded-xl text-xs font-bold transition ${isSignup ? 'bg-[#111827] text-white shadow-sm' : 'text-[#6B7280] hover:text-[#111827]'}">
+              Daftar Baru
+            </button>
+          </div>
+
+          <form onsubmit="handleCloudAuthSubmit(event)" class="space-y-3">
+            <div>
+              <label class="text-[11px] font-bold text-[#374151]">Email</label>
+              <input id="cloud-email-input" type="email" required autocomplete="email" value="${escapeAttr(cloud.emailDraft)}" placeholder="kamu@email.com" class="w-full mt-1 bg-[#F9FAFB] border border-[#E5E7EB] focus:border-[#111827] focus:bg-white rounded-xl px-3.5 py-2.5 text-xs outline-none" />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-[#374151]">Password</label>
+              <input id="cloud-password-input" type="password" required minlength="6" autocomplete="${isSignup ? 'new-password' : 'current-password'}" placeholder="Minimal 6 karakter" class="w-full mt-1 bg-[#F9FAFB] border border-[#E5E7EB] focus:border-[#111827] focus:bg-white rounded-xl px-3.5 py-2.5 text-xs outline-none" />
+            </div>
+            <button id="cloud-auth-submit" type="submit" ${cloud.authBusy ? 'disabled' : ''} class="w-full bg-[#111827] hover:bg-[#374151] disabled:opacity-60 text-white font-display font-bold text-xs py-3.5 rounded-xl transition">
+              ${cloud.authBusy ? 'Memproses...' : (isSignup ? 'Buat Akun & Sinkronkan' : 'Masuk & Sinkronkan')}
+            </button>
+          </form>
+        </div>
+      `);
+    }
+
+    function switchCloudAuthMode(mode) {
+      const emailEl = document.getElementById('cloud-email-input');
+      if (emailEl) cloud.emailDraft = emailEl.value.trim();
+      cloud.authMode = mode;
+      openCloudModal();
+    }
+
+    async function handleCloudAuthSubmit(e) {
+      e.preventDefault();
+      if (!sbClient || cloud.authBusy) return;
+      const email = document.getElementById('cloud-email-input').value.trim();
+      const password = document.getElementById('cloud-password-input').value;
+      cloud.emailDraft = email;
+
+      cloud.authBusy = true;
+      const submitBtn = document.getElementById('cloud-auth-submit');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Memproses...';
+      }
+
+      try {
+        if (cloud.authMode === 'signup') {
+          const { data, error } = await sbClient.auth.signUp({ email, password });
+          if (error) throw error;
+          if (data && data.session && data.user) {
+            cloud.user = data.user;
+            cloud.authBusy = false;
+            forceCloseModal();
+            await syncFromCloud(true);
+          } else {
+            cloud.authBusy = false;
+            cloud.authMode = 'login';
+            openCloudModal();
+            showToast('Akun dibuat! Cek email konfirmasi sebelum login.', '✓');
+          }
+        } else {
+          const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          cloud.user = data.user;
+          cloud.authBusy = false;
+          forceCloseModal();
+          await syncFromCloud(true);
+        }
+      } catch (err) {
+        cloud.authBusy = false;
+        const msg = err.message || 'Gagal autentikasi';
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = cloud.authMode === 'signup' ? 'Buat Akun & Sinkronkan' : 'Masuk & Sinkronkan';
+        }
+        showToast(msg, '!');
+      }
+    }
+
+    async function handleCloudLogout() {
+      if (!sbClient) return;
+      try {
+        await sbClient.auth.signOut();
+        cloud.user = null;
+        cloud.status = 'logged_out';
+        cloud.lastSync = null;
+        updateCloudIndicators();
+        forceCloseModal();
+        renderCurrentScreen(false);
+        showToast('Keluar dari akun cloud', '✓');
+      } catch (err) {
+        showToast('Gagal keluar akun: ' + (err.message || ''), '!');
+      }
+    }
+
+    // Modal Tambah / Edit Transaksi
     function openTransactionModal(defaultType = 'expense', editTxId = null) {
       ui.editingTxId = editTxId;
       let existing = null;
@@ -1732,7 +2187,6 @@
       const isIncome = ui.modalTxType === 'income';
       const cats = isIncome ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
 
-      // Pastikan kategori terpilih valid saat user mengganti tab Pengeluaran <-> Pemasukan
       if (!cats.some(c => c.id === ui.modalSelectedCategory)) {
         ui.modalSelectedCategory = cats[0].id;
       }
@@ -1752,7 +2206,6 @@
             </button>
           </div>
 
-          <!-- Switch Pengeluaran vs Pemasukan -->
           <div class="grid grid-cols-2 gap-1.5 bg-[#F3F4F6] p-1 rounded-2xl border border-[#E5E7EB]">
             <button type="button" onclick="switchModalTxType('expense')" class="py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${!isIncome ? 'bg-[#111827] text-white shadow-sm' : 'text-[#6B7280] hover:text-[#111827]'}">
               <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
@@ -1765,7 +2218,6 @@
           </div>
 
           <form onsubmit="handleSaveTransaction(event)" class="space-y-4">
-            <!-- Input Nominal Besar -->
             <div class="bg-[#F9FAFB] border border-[#E5E7EB] focus-within:border-[#111827] focus-within:bg-white rounded-2xl p-3.5 transition">
               <label class="text-[11px] font-bold text-[#6B7280] block">Nominal (Rupiah)</label>
               <div class="flex items-center gap-2 mt-1">
@@ -1781,7 +2233,6 @@
                   class="w-full font-display font-extrabold text-2xl text-[#111827] bg-transparent outline-none placeholder:text-[#D1D5DB]"
                 />
               </div>
-              <!-- Tombol Nominal Cepat -->
               <div class="flex items-center gap-1.5 mt-2.5 overflow-x-auto no-scrollbar">
                 ${[10000, 25000, 50000, 100000, 500000].map(val => `
                   <button type="button" onclick="addQuickAmount(${val})" class="text-[10px] font-bold bg-white border border-[#E5E7EB] hover:border-[#111827] text-[#374151] px-2.5 py-1 rounded-full shrink-0 transition">
@@ -1791,7 +2242,6 @@
               </div>
             </div>
 
-            <!-- Pilihan Kategori -->
             <div>
               <label class="text-[11px] font-bold text-[#374151] block mb-2">Pilih Kategori</label>
               <div class="grid grid-cols-4 gap-2">
@@ -1809,7 +2259,6 @@
               </div>
             </div>
 
-            <!-- Catatan & Tanggal -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="text-[11px] font-bold text-[#374151]">Catatan / Keterangan</label>
@@ -1833,7 +2282,6 @@
               </div>
             </div>
 
-            <!-- Tombol Simpan -->
             <button type="submit" class="w-full ${isIncome ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-[#111827] hover:bg-[#374151]'} text-white font-display font-bold text-sm py-3.5 rounded-2xl shadow-soft active:scale-[0.99] transition">
               ${isEdit ? 'Simpan Perubahan' : (isIncome ? 'Simpan Pemasukan' : 'Simpan Pengeluaran')}
             </button>
@@ -1843,7 +2291,6 @@
     }
 
     function switchModalTxType(newType) {
-      // Simpan sementara isi input agar tidak hilang saat berpindah tab
       const amountEl = document.getElementById('tx-amount-input');
       const noteEl = document.getElementById('tx-note-input');
       const dateEl = document.getElementById('tx-date-input');
@@ -1899,10 +2346,11 @@
         return;
       }
 
+      let savedTx = null;
       if (ui.editingTxId) {
         const idx = state.transactions.findIndex(t => t.id === ui.editingTxId);
         if (idx !== -1) {
-          state.transactions[idx] = {
+          savedTx = {
             ...state.transactions[idx],
             type: ui.modalTxType,
             amount,
@@ -1910,10 +2358,11 @@
             note: note || ui.modalSelectedCategory,
             date
           };
+          state.transactions[idx] = savedTx;
         }
         showToast('Transaksi berhasil diperbarui', '✓');
       } else {
-        const newTx = {
+        savedTx = {
           id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
           type: ui.modalTxType,
           amount,
@@ -1921,9 +2370,8 @@
           note: note || ui.modalSelectedCategory,
           date
         };
-        state.transactions.unshift(newTx);
+        state.transactions.unshift(savedTx);
 
-        // Otomatis arahkan bulan tampilan ke bulan transaksi yang baru ditambahkan
         const [ny, nm] = date.split('-').map(Number);
         if (ny && nm) {
           ui.selectedYear = ny;
@@ -1934,11 +2382,11 @@
 
       ui.editingTxId = null;
       saveState();
+      syncTransactionToCloud(savedTx);
       forceCloseModal();
       renderCurrentScreen(false);
     }
 
-    // Modal Detail Transaksi (Ubah / Hapus tanpa confirm() bawaan browser)
     function openTransactionDetailModal(txId) {
       const tx = state.transactions.find(t => t.id === txId);
       if (!tx) return;
@@ -1994,12 +2442,12 @@
     function deleteTransaction(txId) {
       state.transactions = state.transactions.filter(t => t.id !== txId);
       saveState();
+      deleteTransactionFromCloud(txId);
       forceCloseModal();
       renderCurrentScreen(false);
       showToast('Transaksi telah dihapus', '—');
     }
 
-    // Modal Atur Batas Anggaran Bulanan
     function openBudgetModal() {
       const currentBudget = Number(state.user.monthlyBudget) || 0;
       openModal(`
@@ -2043,12 +2491,12 @@
       const val = parseFormattedNumber(document.getElementById('budget-input').value);
       state.user.monthlyBudget = Math.max(0, val);
       saveState();
+      syncProfileToCloud(false);
       forceCloseModal();
       renderCurrentScreen(false);
       showToast('Batas anggaran bulanan diperbarui', '✓');
     }
 
-    // Modal Edit Profil
     function openEditProfileModal() {
       openModal(`
         <div class="space-y-4">
@@ -2080,12 +2528,12 @@
       state.user.name = document.getElementById('prof-name').value.trim() || 'Pengguna';
       state.user.role = document.getElementById('prof-role').value.trim() || 'Keuangan Pribadi';
       saveState();
+      syncProfileToCloud(false);
       forceCloseModal();
       renderCurrentScreen(false);
       showToast('Profil berhasil diperbarui', '✓');
     }
 
-    // Modal Reset / Kosongkan Data
     function openResetDataModal() {
       openModal(`
         <div class="space-y-4">
@@ -2096,7 +2544,7 @@
             </button>
           </div>
           <p class="text-xs text-[#6B7280] leading-relaxed">
-            Pilih tindakan di bawah ini. Kamu dapat menghapus seluruh transaksi agar mulai dari Rp 0, atau memulihkan data contoh bawaan.
+            Pilih tindakan di bawah ini. Jika akun cloud aktif, perubahan juga ikut diterapkan di database Supabase.
           </p>
           <div class="space-y-2.5">
             <button onclick="clearAllTransactions()" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition">
@@ -2116,6 +2564,7 @@
     function clearAllTransactions() {
       state.transactions = [];
       saveState();
+      clearAllTransactionsFromCloud();
       forceCloseModal();
       renderCurrentScreen(false);
       showToast('Semua transaksi telah dikosongkan', '✓');
@@ -2124,6 +2573,7 @@
     function restoreSampleTransactions() {
       state.transactions = createDefaultTransactions();
       saveState();
+      replaceAllTransactionsInCloud(state.transactions);
       forceCloseModal();
       renderCurrentScreen(false);
       showToast('Data contoh berhasil dimuat ulang', '✓');
@@ -2194,8 +2644,16 @@
       const splashEl = document.getElementById('splash-illustration');
       if (splashEl) splashEl.innerHTML = SPLASH_ILLUSTRATION_SVG;
 
-      lucide.createIcons();
+      if (window.lucide) lucide.createIcons();
       renderCurrentScreen(false);
+      initSupabase();
+
+      if (!checkStorageWritable()) {
+        setTimeout(() => {
+          showToast('Penyimpanan lokal diblokir di mode ini. Buka di Safari/hosting HTTPS.', '!');
+        }, 1600);
+      }
+
       setTimeout(dismissSplash, 1300);
     });
   </script>
