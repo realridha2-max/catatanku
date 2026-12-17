@@ -311,14 +311,18 @@
   <!-- ==================== SCRIPT UTAMA APLIKASI CATATKU ==================== -->
   <script>
     // =========================================================================
-    // 0. KONFIGURASI SUPABASE (WAJIB ISI 2 BARIS INI DARI PROJECT SUPABASE KAMU)
+    // 0. KONFIGURASI SUPABASE (SUDAH TERHUBUNG KE PROJECT CATATANKU)
     // =========================================================================
     const SUPABASE_CONFIG = {
-      url: 'PASTE_SUPABASE_URL_DI_SINI',
-      anonKey: 'PASTE_SUPABASE_ANON_KEY_DI_SINI'
+      url: 'https://edfyfyqgainhujmjwxku.supabase.co',
+      anonKey: 'sb_publishable_oEVgrnuC6QGi977aNfkb8g_E6f10Qfn'
     };
 
+    const SUPABASE_CONFIG_STORAGE_KEY = 'catatku_supabase_config_v1';
+
     let sbClient = null;
+    let sbAuthSubscription = null;
+
     const cloud = {
       user: null,
       status: 'unconfigured', // 'unconfigured' | 'logged_out' | 'syncing' | 'synced' | 'error'
@@ -326,17 +330,67 @@
       lastError: '',
       authMode: 'login',
       authBusy: false,
-      emailDraft: ''
+      emailDraft: '',
+      configSource: 'none' // 'code' | 'local' | 'none'
     };
 
-    function isSupabaseConfigured() {
+    function isValidConfigValues(url, key) {
+      const cleanUrl = String(url || '').trim().replace(/\/+$/, '');
+      const cleanKey = String(key || '').trim();
       return Boolean(
-        SUPABASE_CONFIG.url &&
-        SUPABASE_CONFIG.url.startsWith('https://') &&
-        !SUPABASE_CONFIG.url.includes('PASTE_') &&
-        SUPABASE_CONFIG.anonKey &&
-        !SUPABASE_CONFIG.anonKey.includes('PASTE_')
+        cleanUrl &&
+        cleanUrl.startsWith('https://') &&
+        !cleanUrl.includes('PASTE_') &&
+        cleanKey &&
+        !cleanKey.includes('PASTE_')
       );
+    }
+
+    function isForbiddenSecretKey(key) {
+      const clean = String(key || '').trim();
+      if (clean.startsWith('sb_secret_')) return true;
+      const parts = clean.split('.');
+      if (parts.length === 3) {
+        try {
+          const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+          const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+          const payload = JSON.parse(atob(padded));
+          if (payload && payload.role === 'service_role') return true;
+        } catch (err) {
+          // Abaikan jika bukan JWT standar
+        }
+      }
+      return false;
+    }
+
+    function getActiveSupabaseConfig() {
+      if (isValidConfigValues(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey)) {
+        return {
+          url: SUPABASE_CONFIG.url.trim().replace(/\/+$/, ''),
+          anonKey: SUPABASE_CONFIG.anonKey.trim(),
+          source: 'code'
+        };
+      }
+      try {
+        const raw = localStorage.getItem(SUPABASE_CONFIG_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && isValidConfigValues(parsed.url, parsed.anonKey)) {
+            return {
+              url: String(parsed.url).trim().replace(/\/+$/, ''),
+              anonKey: String(parsed.anonKey).trim(),
+              source: 'local'
+            };
+          }
+        }
+      } catch (err) {
+        console.warn('Gagal membaca konfigurasi Supabase lokal:', err);
+      }
+      return null;
+    }
+
+    function isSupabaseConfigured() {
+      return Boolean(getActiveSupabaseConfig());
     }
 
     function canSyncToCloud() {
@@ -373,7 +427,7 @@
           return {
             label: 'Mode Lokal',
             dot: 'bg-gray-400',
-            short: 'Supabase belum diatur di SUPABASE_CONFIG'
+            short: 'Ketuk untuk hubungkan Supabase'
           };
       }
     }
@@ -394,13 +448,25 @@
     }
 
     async function initSupabase() {
-      if (!isSupabaseConfigured()) {
+      if (sbAuthSubscription && typeof sbAuthSubscription.unsubscribe === 'function') {
+        try { sbAuthSubscription.unsubscribe(); } catch (err) {}
+        sbAuthSubscription = null;
+      }
+
+      const activeCfg = getActiveSupabaseConfig();
+      if (!activeCfg) {
+        sbClient = null;
+        cloud.user = null;
+        cloud.configSource = 'none';
         cloud.status = 'unconfigured';
         updateCloudIndicators();
         return;
       }
 
+      cloud.configSource = activeCfg.source;
+
       if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+        sbClient = null;
         cloud.status = 'error';
         cloud.lastError = 'Library Supabase gagal dimuat (cek internet)';
         updateCloudIndicators();
@@ -408,7 +474,7 @@
       }
 
       try {
-        sbClient = window.supabase.createClient(SUPABASE_CONFIG.url.trim(), SUPABASE_CONFIG.anonKey.trim());
+        sbClient = window.supabase.createClient(activeCfg.url, activeCfg.anonKey);
 
         const { data: { session }, error } = await sbClient.auth.getSession();
         if (error) throw error;
@@ -422,7 +488,7 @@
           updateCloudIndicators();
         }
 
-        sbClient.auth.onAuthStateChange((event, newSession) => {
+        const { data: authListener } = sbClient.auth.onAuthStateChange((event, newSession) => {
           if (event === 'SIGNED_OUT') {
             cloud.user = null;
             cloud.status = 'logged_out';
@@ -434,16 +500,109 @@
           } else if (event === 'SIGNED_IN' && newSession && newSession.user) {
             const switched = !cloud.user || cloud.user.id !== newSession.user.id;
             cloud.user = newSession.user;
-            if (switched) {
+            if (switched && !cloud.authBusy) {
               setTimeout(() => { syncFromCloud(false); }, 0);
             }
           }
         });
+        sbAuthSubscription = authListener && authListener.subscription ? authListener.subscription : null;
       } catch (err) {
         cloud.status = 'error';
         cloud.lastError = err.message || 'Gagal menghubungkan ke Supabase';
         updateCloudIndicators();
       }
+    }
+
+    async function handleSaveCloudConfig(e) {
+      e.preventDefault();
+      const urlEl = document.getElementById('cfg-supabase-url');
+      const keyEl = document.getElementById('cfg-supabase-key');
+      const url = (urlEl ? urlEl.value : '').trim().replace(/\/+$/, '');
+      const anonKey = (keyEl ? keyEl.value : '').trim();
+
+      if (!url.startsWith('https://')) {
+        showToast('Project URL harus diawali https://', '!');
+        return;
+      }
+      if (!anonKey || anonKey.length < 16) {
+        showToast('Masukkan Anon / Publishable Key yang valid', '!');
+        return;
+      }
+      if (isForbiddenSecretKey(anonKey)) {
+        showToast('Jangan gunakan service_role / secret key! Pakai Anon / Publishable Key.', '!');
+        return;
+      }
+
+      try {
+        localStorage.setItem(SUPABASE_CONFIG_STORAGE_KEY, JSON.stringify({ url, anonKey }));
+      } catch (err) {
+        showToast('Browser memblokir penyimpanan konfigurasi lokal', '!');
+        return;
+      }
+
+      cloud.lastError = '';
+      await initSupabase();
+      renderCurrentScreen(false);
+      if (isSupabaseConfigured() && cloud.status !== 'error') {
+        showToast('Supabase terhubung! Silakan Daftar / Masuk akun.', '✓');
+        openCloudModal();
+      } else {
+        showToast(cloud.lastError || 'Gagal memuat koneksi Supabase', '!');
+      }
+    }
+
+    function openEditCloudConfigModal() {
+      const cfg = getActiveSupabaseConfig();
+      const existingUrl = cfg ? cfg.url : '';
+      const existingKey = cfg ? cfg.anonKey : '';
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-extrabold text-base text-[#111827]">Atur Koneksi Supabase</h3>
+            <button onclick="forceCloseModal()" class="w-8 h-8 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#111827]">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <p class="text-xs text-[#6B7280] leading-relaxed">
+            Salin <strong>Project URL</strong> dan <strong>Anon / Publishable Key</strong> dari dashboard Supabase (menu <em>Project Settings → API</em> atau tombol <em>Connect</em>).
+          </p>
+          <form onsubmit="handleSaveCloudConfig(event)" class="space-y-3">
+            <div>
+              <label class="text-[11px] font-bold text-[#374151]">Project URL</label>
+              <input id="cfg-supabase-url" type="url" required value="${escapeAttr(existingUrl)}" placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full mt-1 bg-[#F9FAFB] border border-[#E5E7EB] focus:border-[#111827] focus:bg-white rounded-xl px-3.5 py-2.5 text-xs outline-none" />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-[#374151]">Anon / Publishable Key</label>
+              <textarea id="cfg-supabase-key" rows="3" required placeholder="sb_publishable_... atau eyJhbGciOi..." class="w-full mt-1 bg-[#F9FAFB] border border-[#E5E7EB] focus:border-[#111827] focus:bg-white rounded-xl px-3.5 py-2.5 text-xs outline-none font-mono">${escapeHtml(existingKey)}</textarea>
+              <p class="text-[10px] text-rose-600 mt-1">Jangan masukkan <strong>service_role</strong> atau <strong>secret key</strong>.</p>
+            </div>
+            <button type="submit" class="w-full bg-[#111827] hover:bg-[#374151] text-white font-display font-bold text-xs py-3.5 rounded-xl transition">
+              Simpan & Hubungkan
+            </button>
+            ${cloud.configSource === 'local' ? `
+              <button type="button" onclick="clearSavedCloudConfig()" class="w-full py-2.5 rounded-xl border border-[#E5E7EB] text-[#6B7280] hover:text-rose-600 text-xs font-semibold transition">
+                Hapus Konfigurasi Tersimpan
+              </button>
+            ` : ''}
+          </form>
+        </div>
+      `);
+    }
+
+    async function clearSavedCloudConfig() {
+      try {
+        localStorage.removeItem(SUPABASE_CONFIG_STORAGE_KEY);
+      } catch (err) {}
+      if (sbClient) {
+        try { await sbClient.auth.signOut(); } catch (err) {}
+      }
+      cloud.user = null;
+      cloud.lastSync = null;
+      cloud.lastError = '';
+      await initSupabase();
+      forceCloseModal();
+      renderCurrentScreen(false);
+      showToast('Konfigurasi Supabase lokal dihapus', '✓');
     }
 
     async function syncFromCloud(showFeedback = true) {
@@ -501,7 +660,6 @@
           saveState();
           await syncProfileToCloud(true);
         } else {
-          // Akun cloud benar-benar baru: simpan profil & data saat ini sebagai data awal
           await syncProfileToCloud(true);
           if (state.transactions.length > 0) {
             await pushAllLocalToCloud(false);
@@ -1996,24 +2154,7 @@
       const meta = getCloudStatusMeta();
 
       if (!isSupabaseConfigured()) {
-        openModal(`
-          <div class="space-y-4">
-            <div class="flex items-center justify-between">
-              <h3 class="font-display font-extrabold text-base text-[#111827]">Hubungkan Database Supabase</h3>
-              <button onclick="forceCloseModal()" class="w-8 h-8 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#111827]">
-                <i data-lucide="x" class="w-4 h-4"></i>
-              </button>
-            </div>
-            <div class="bg-[#F9FAFB] border border-[#E5E7EB] rounded-2xl p-4 space-y-2 text-xs text-[#374151] leading-relaxed">
-              <p class="font-bold text-[#111827]">Konfigurasi belum diisi</p>
-              <p>Buka file <code class="bg-white border border-[#E5E7EB] px-1.5 py-0.5 rounded">index.html</code>, lalu isi <strong>Project URL</strong> dan <strong>Anon / Publishable Key</strong> di bagian <code class="bg-white border border-[#E5E7EB] px-1.5 py-0.5 rounded">SUPABASE_CONFIG</code> di awal tag <code class="bg-white border border-[#E5E7EB] px-1.5 py-0.5 rounded">&lt;script&gt;</code>.</p>
-              <p class="text-[#6B7280]">Jangan pernah memasukkan <strong>service_role / secret key</strong> ke dalam file HTML.</p>
-            </div>
-            <button onclick="forceCloseModal()" class="w-full bg-[#111827] hover:bg-[#374151] text-white font-display font-bold text-xs py-3 rounded-xl transition">
-              Mengerti
-            </button>
-          </div>
-        `);
+        openEditCloudConfigModal();
         return;
       }
 
@@ -2046,6 +2187,11 @@
                 <i data-lucide="upload-cloud" class="w-4 h-4"></i>
                 <span>Unggah Data Lokal ke Cloud</span>
               </button>
+              ${cloud.configSource === 'local' ? `
+                <button onclick="openEditCloudConfigModal()" class="w-full py-2.5 rounded-xl border border-[#E5E7EB] text-[#111827] hover:bg-[#F9FAFB] text-xs font-semibold transition">
+                  Ubah Project URL / Key Supabase
+                </button>
+              ` : ''}
               <button onclick="handleCloudLogout()" class="w-full py-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">
                 Keluar Akun Cloud
               </button>
@@ -2092,6 +2238,11 @@
               ${cloud.authBusy ? 'Memproses...' : (isSignup ? 'Buat Akun & Sinkronkan' : 'Masuk & Sinkronkan')}
             </button>
           </form>
+          ${cloud.configSource === 'local' ? `
+            <button type="button" onclick="openEditCloudConfigModal()" class="w-full text-[11px] font-semibold text-[#6B7280] hover:text-[#111827] py-1">
+              Ubah Project URL / Key Supabase
+            </button>
+          ` : ''}
         </div>
       `);
     }
